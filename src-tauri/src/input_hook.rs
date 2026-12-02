@@ -377,7 +377,6 @@ pub fn start_global_hooks(app: AppHandle) {
         };
 
         let emit_input = |app: &AppHandle, ev: InputEvent| {
-            crate::obs::broadcast_input(&ev);
             let _ = app.emit("kuro-input", ev);
         };
 
@@ -855,7 +854,7 @@ pub(crate) fn parse_macos_adhoc_cdhash(codesign_output: &str) -> Option<String> 
 }
 
 /// Decides whether startup should run `tccutil reset` once to purge broken macOS "ghost toggles"
-/// left behind after an ad-hoc signed upgrade (either in-app auto-update or manual .dmg overwrite).
+/// left behind after replacing an ad-hoc signed app bundle.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn should_auto_reset_stale_macos_tcc(
     current_adhoc_sig: Option<&str>,
@@ -1341,7 +1340,7 @@ pub mod macos_hook {
     }
 
     /// Automatically purges stale broken TCC "ghost toggles" once after an ad-hoc upgrade
-    /// (covers both in-app updates and manual .dmg drag-and-replace upgrades).
+    /// after replacing the app bundle.
     fn cleanup_stale_tcc_on_adhoc_upgrade() {
         let curr_sig = read_current_adhoc_cdhash();
         let Some(ref sig_str) = curr_sig else {

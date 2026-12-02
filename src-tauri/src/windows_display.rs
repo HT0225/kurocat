@@ -7,6 +7,7 @@ use windows_sys::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
 use windows_sys::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
 
 use crate::config::{save_settings, AppSettings};
+use crate::i18n::{display_menu_item_label, t};
 use crate::{win7_layered, win_needs_win7_ulw, window_dimensions, AppState};
 
 const DISPLAY_ITEM_PREFIX: &str = "win_display:";
@@ -224,13 +225,11 @@ pub fn remember_dragged_position(app: &AppHandle, position: PhysicalPosition<i32
 
 fn refresh_menu(app: &AppHandle, displays: &[Display]) -> tauri::Result<()> {
     let menu = app.state::<DisplayMenu>();
-    let preferred = app
-        .state::<AppState>()
-        .settings
-        .lock()
-        .unwrap()
-        .windows_display_id
-        .clone();
+    let state = app.state::<AppState>();
+    let (preferred, lang) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.windows_display_id.clone(), settings.language.clone())
+    };
     let selected = preferred
         .as_deref()
         .and_then(|id| target_display(displays, Some(id)));
@@ -238,16 +237,7 @@ fn refresh_menu(app: &AppHandle, displays: &[Display]) -> tauri::Result<()> {
         menu.0.remove_at(index)?;
     }
     for (index, display) in displays.iter().enumerate() {
-        let role = if display.primary {
-            "主显示器".to_owned()
-        } else {
-            format!("显示器 {}", index + 1)
-        };
-        let label = if display.name.is_empty() {
-            role
-        } else {
-            format!("{}（{}）", display.name, role)
-        };
+        let label = display_menu_item_label(&lang, &display.name, display.primary, index + 1);
         menu.0.append(&CheckMenuItem::with_id(
             app,
             format!("{DISPLAY_ITEM_PREFIX}{}", display.id),
@@ -260,7 +250,7 @@ fn refresh_menu(app: &AppHandle, displays: &[Display]) -> tauri::Result<()> {
     menu.0.append(&CheckMenuItem::with_id(
         app,
         FREE_PLACEMENT_ITEM,
-        "自由摆放",
+        t(&lang, "tray.display_free"),
         true,
         preferred.is_none(),
         None::<&str>,
@@ -268,7 +258,16 @@ fn refresh_menu(app: &AppHandle, displays: &[Display]) -> tauri::Result<()> {
 }
 
 pub fn create_menu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
-    let menu = Submenu::with_id(app, "win_display_menu", "选择显示器", true)?;
+    let lang = app.state::<AppState>().settings.lock().unwrap().language.clone();
+    let title = t(&lang, "tray.display_menu");
+    if let Some(menu) = app.try_state::<DisplayMenu>() {
+        menu.0.set_text(title)?;
+        if let Some(window) = app.get_webview_window("main") {
+            refresh_menu(app, &connected_displays(&window))?;
+        }
+        return Ok(menu.0.clone());
+    }
+    let menu = Submenu::with_id(app, "win_display_menu", title, true)?;
     app.manage(DisplayMenu(menu.clone()));
     if let Some(window) = app.get_webview_window("main") {
         let displays = connected_displays(&window);

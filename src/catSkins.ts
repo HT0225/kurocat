@@ -272,6 +272,12 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   };
 }
 
+export type IllustratedBreed = 'dafeiyu' | 'dafeiyu-refined' | 'white-dragon' | 'white-dragon-ornate';
+
+export function isIllustratedBreed(id: string): id is IllustratedBreed {
+  return id === 'dafeiyu' || id === 'dafeiyu-refined' || id === 'white-dragon' || id === 'white-dragon-ornate';
+}
+
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
     id: 'black',
@@ -284,16 +290,6 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     accentSideColor: '#8cb014',
   },
   {
-    id: 'ragdoll',
-    name: '布偶猫',
-    emoji: '🐱',
-    builtin: true,
-    furColor: '#fbf9f3',
-    eyeColorTop: '#2c5594',
-    accentColor: '#7ac7ff',
-    accentSideColor: '#4690d8',
-  },
-  {
     id: 'dafeiyu',
     name: '大肥鱼',
     emoji: '🐳',
@@ -302,5 +298,35 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     eyeColorTop: '#2563eb',
     accentColor: '#5cc8ff',
     accentSideColor: '#2563eb',
+  },
+  {
+    id: 'dafeiyu-refined',
+    name: '大肥鱼·精绘',
+    emoji: '🐳',
+    builtin: true,
+    furColor: '#3c5894',
+    eyeColorTop: '#295aa8',
+    accentColor: '#5cc8ff',
+    accentSideColor: '#2563eb',
+  },
+  {
+    id: 'white-dragon',
+    name: '白毛小龙娘',
+    emoji: '🐉',
+    builtin: true,
+    furColor: '#ded3ed',
+    eyeColorTop: '#7653aa',
+    accentColor: '#c9a6f5',
+    accentSideColor: '#8056bb',
+  },
+  {
+    id: 'white-dragon-ornate',
+    name: '白龙·绮装',
+    emoji: '🐉',
+    builtin: true,
+    furColor: '#e4daf4',
+    eyeColorTop: '#7653aa',
+    accentColor: '#c9a6f5',
+    accentSideColor: '#8056bb',
   },
 ];

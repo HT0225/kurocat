@@ -104,19 +104,29 @@ mod win_impl {
             || (lower.starts_with("thunder") && lower.contains("textbox"))
     }
 
+    struct ComApartment;
+
+    impl Drop for ComApartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() }
+        }
+    }
+
     pub struct UiaDetector {
         uia: IUIAutomation,
-        com_inited: bool,
+        // Rust drops fields in declaration order. Release UI Automation before COM.
+        _apartment: Option<ComApartment>,
     }
 
     impl UiaDetector {
         pub fn new() -> Option<Self> {
             unsafe {
-                let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-                let com_inited = hr.is_ok();
+                let apartment = CoInitializeEx(None, COINIT_MULTITHREADED)
+                    .is_ok()
+                    .then(|| ComApartment);
                 let uia: IUIAutomation =
                     CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-                Some(Self { uia, com_inited })
+                Some(Self { uia, _apartment: apartment })
             }
         }
 
@@ -149,16 +159,6 @@ mod win_impl {
                     return false;
                 }
                 true
-            }
-        }
-    }
-
-    impl Drop for UiaDetector {
-        fn drop(&mut self) {
-            if self.com_inited {
-                unsafe {
-                    CoUninitialize();
-                }
             }
         }
     }

@@ -1,5 +1,5 @@
 use crate::config::AppSettings;
-use crate::i18n::{platform_click_through_key, t, tf};
+use crate::i18n::{platform_click_through_key, t};
 use crate::{
     apply_breed_and_save, apply_keyboard_layout_and_save, apply_keyboard_orientation_and_save,
     apply_scale_and_save, apply_tail_key_mode_and_save, is_pet_visible, reset_window_position,
@@ -13,6 +13,11 @@ use tauri::{AppHandle, Emitter, Listener, Manager, Wry};
 
 #[derive(Clone)]
 struct TrayCheckHandles {
+    choices: Vec<(CheckMenuItem<Wry>, fn(&AppSettings) -> bool)>,
+    render_menu: Submenu<Wry>,
+    collar_menu: Submenu<Wry>,
+    headset_menu: Submenu<Wry>,
+    scale_menu: Submenu<Wry>,
     pause_guard: CheckMenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
     key_bubbles: CheckMenuItem<Wry>,
@@ -20,17 +25,11 @@ struct TrayCheckHandles {
     sound_toggle: CheckMenuItem<Wry>,
     always_on_top: CheckMenuItem<Wry>,
     autostart: CheckMenuItem<Wry>,
-    obs_toggle: CheckMenuItem<Wry>,
-    obs_hide_pet: CheckMenuItem<Wry>,
     mcp_toggle: CheckMenuItem<Wry>,
     fps_60: CheckMenuItem<Wry>,
     fps_30: CheckMenuItem<Wry>,
-    lang_auto: CheckMenuItem<Wry>,
     lang_zh_cn: CheckMenuItem<Wry>,
-    lang_zh_tw: CheckMenuItem<Wry>,
     lang_en_us: CheckMenuItem<Wry>,
-    lang_ja_jp: CheckMenuItem<Wry>,
-    lang_ko_kr: CheckMenuItem<Wry>,
 }
 
 fn active_handles() -> &'static Mutex<Option<TrayCheckHandles>> {
@@ -49,27 +48,32 @@ fn default_tray_tooltip(lang: &str) -> String {
 }
 
 pub fn sync_checkmarks(s: &AppSettings) {
-    if let Ok(guard) = active_handles().lock() {
-        if let Some(h) = guard.as_ref() {
-            let _ = h.click_through.set_checked(s.click_through_locked);
-            let _ = h.key_bubbles.set_checked(s.show_key_bubbles);
-            let _ = h.privacy_guard.set_checked(s.privacy_password_guard);
-            let _ = h.sound_toggle.set_checked(s.sound_enabled);
-            let _ = h.always_on_top.set_checked(s.always_on_top);
-            let _ = h.autostart.set_checked(s.autostart);
-            let _ = h.obs_toggle.set_checked(s.obs_enabled);
-            let _ = h.obs_hide_pet.set_checked(s.obs_enabled && s.obs_hide_pet);
-            let _ = h.mcp_toggle.set_checked(s.mcp_enabled);
-            let _ = h.fps_30.set_checked(s.fps_cap == 30);
-            let _ = h.fps_60.set_checked(s.fps_cap != 30);
-            let _ = h.lang_auto.set_checked(s.language == "auto");
-            let _ = h.lang_zh_cn.set_checked(s.language == "zh-CN");
-            let _ = h.lang_zh_tw.set_checked(s.language == "zh-TW");
-            let _ = h.lang_en_us.set_checked(s.language == "en-US");
-            let _ = h.lang_ja_jp.set_checked(s.language == "ja-JP");
-            let _ = h.lang_ko_kr.set_checked(s.language == "ko-KR");
+    let handles = active_handles().lock().ok().and_then(|guard| guard.clone());
+    if let Some(h) = handles {
+        for (item, selected) in &h.choices {
+            let _ = item.set_checked(selected(s));
         }
+        let classic = s.cat_breed == "black";
+        let _ = h.render_menu.set_enabled(classic);
+        let _ = h.collar_menu.set_enabled(classic && s.render_mode == "3d");
+        let _ = h.headset_menu.set_enabled(classic);
+        let _ = h.scale_menu.set_text(scale_menu_label(s));
+        let _ = h.click_through.set_checked(s.click_through_locked);
+        let _ = h.key_bubbles.set_checked(s.show_key_bubbles);
+        let _ = h.privacy_guard.set_checked(s.privacy_password_guard);
+        let _ = h.sound_toggle.set_checked(s.sound_enabled);
+        let _ = h.always_on_top.set_checked(s.always_on_top);
+        let _ = h.autostart.set_checked(s.autostart);
+        let _ = h.mcp_toggle.set_checked(s.mcp_enabled);
+        let _ = h.fps_30.set_checked(s.fps_cap == 30);
+        let _ = h.fps_60.set_checked(s.fps_cap != 30);
+        let _ = h.lang_zh_cn.set_checked(s.language == "zh-CN");
+        let _ = h.lang_en_us.set_checked(s.language == "en-US");
     }
+}
+
+fn scale_menu_label(settings: &AppSettings) -> String {
+    format!("{} ({}%)", t(&settings.language, "tray.scale_menu"), (settings.scale * 100.0).round())
 }
 
 fn build_tray_menu(
@@ -161,77 +165,60 @@ fn build_tray_menu(
         None::<&str>,
     )?;
 
-    let obs_port = if initial.obs_port == 0 { 27421 } else { initial.obs_port };
-    let obs_toggle = CheckMenuItem::with_id(
-        app,
-        "obs_toggle",
-        tf(lang, "tray.obs_toggle", &[("port", obs_port.to_string())]),
-        true,
-        initial.obs_enabled,
-        None::<&str>,
-    )?;
-    let obs_hide_pet = CheckMenuItem::with_id(
-        app,
-        "obs_hide_pet",
-        t(lang, "tray.obs_hide_pet"),
-        true,
-        initial.obs_enabled && initial.obs_hide_pet,
-        None::<&str>,
-    )?;
-    let obs_open_browser = MenuItem::with_id(
-        app,
-        "obs_open_browser",
-        t(lang, "tray.obs_open_browser"),
-        true,
-        None::<&str>,
-    )?;
-    let obs_menu = Submenu::with_items(
-        app,
-        t(lang, "tray.obs_menu"),
-        true,
-        &[&obs_toggle, &obs_hide_pet, &obs_open_browser],
-    )?;
-
-    let breed_black = MenuItem::with_id(app, "breed_black", t(lang, "breeds.black"), true, None::<&str>)?;
-    let breed_ragdoll = MenuItem::with_id(app, "breed_ragdoll", t(lang, "breeds.ragdoll"), true, None::<&str>)?;
-    let breed_orange = MenuItem::with_id(app, "breed_orange", t(lang, "breeds.orange-tabby"), true, None::<&str>)?;
-    let breed_calico = MenuItem::with_id(app, "breed_calico", t(lang, "breeds.calico"), true, None::<&str>)?;
-    let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", t(lang, "breeds.tuxedo"), true, None::<&str>)?;
-    let breed_siamese = MenuItem::with_id(app, "breed_siamese", t(lang, "breeds.siamese"), true, None::<&str>)?;
-    let breed_dafeiyu = MenuItem::with_id(app, "breed_dafeiyu", t(lang, "breeds.dafeiyu"), true, None::<&str>)?;
+    let mut choices = Vec::new();
+    let mut choice = |id: &str, key: &str, selected: fn(&AppSettings) -> bool| -> tauri::Result<CheckMenuItem<Wry>> {
+        let item = CheckMenuItem::with_id(app, id, t(lang, key), true, selected(initial), None::<&str>)?;
+        choices.push((item.clone(), selected));
+        Ok(item)
+    };
+    let breed_black = choice("breed_black", "breeds.black", |s| s.cat_breed == "black")?;
+    let breed_dafeiyu = choice("breed_dafeiyu", "breeds.dafeiyu", |s| s.cat_breed == "dafeiyu")?;
+    let breed_dafeiyu_refined = choice("breed_dafeiyu_refined", "breeds.dafeiyuRefined", |s| s.cat_breed == "dafeiyu-refined")?;
+    let breed_white_dragon = choice("breed_white_dragon", "breeds.whiteDragon", |s| s.cat_breed == "white-dragon")?;
+    let breed_ornate = choice("breed_white_dragon_ornate", "breeds.whiteDragonOrnate", |s| s.cat_breed == "white-dragon-ornate")?;
     let breed_menu = Submenu::with_items(
         app,
         t(lang, "tray.breed_menu"),
         true,
-        &[
-            &breed_black,
-            &breed_ragdoll,
-            &breed_orange,
-            &breed_calico,
-            &breed_tuxedo,
-            &breed_siamese,
-            &breed_dafeiyu,
-        ],
+        &[&breed_black, &breed_dafeiyu, &breed_dafeiyu_refined, &breed_white_dragon, &breed_ornate],
     )?;
 
-    let scale_25 = MenuItem::with_id(app, "scale_25", t(lang, "tray.scale_25"), true, None::<&str>)?;
-    let scale_50 = MenuItem::with_id(app, "scale_50", t(lang, "tray.scale_50"), true, None::<&str>)?;
-    let scale_75 = MenuItem::with_id(app, "scale_75", t(lang, "tray.scale_75"), true, None::<&str>)?;
-    let scale_100 = MenuItem::with_id(app, "scale_100", t(lang, "tray.scale_100"), true, None::<&str>)?;
-    let scale_125 = MenuItem::with_id(app, "scale_125", t(lang, "tray.scale_125"), true, None::<&str>)?;
-    let scale_150 = MenuItem::with_id(app, "scale_150", t(lang, "tray.scale_150"), true, None::<&str>)?;
+    let classic = initial.cat_breed == "black";
+    let render_2d = choice("render_2d", "menu.render_2d", |s| s.render_mode == "2d")?;
+    let render_3d = choice("render_3d", "menu.render_3d", |s| s.render_mode == "3d")?;
+    let render_menu = Submenu::with_items(app, t(lang, "menu.render_mode_label"), classic, &[&render_2d, &render_3d])?;
+    let collar_none = choice("collar_none", "menu.collar_none", |s| s.collar_color == "none")?;
+    let collar_red = choice("collar_red", "menu.collar_red", |s| s.collar_color == "red")?;
+    let collar_blue = choice("collar_blue", "menu.collar_blue", |s| s.collar_color == "blue")?;
+    let collar_pink = choice("collar_pink", "menu.collar_pink", |s| s.collar_color == "pink")?;
+    let collar_green = choice("collar_green", "menu.collar_green", |s| s.collar_color == "green")?;
+    let collar_menu = Submenu::with_items(app, t(lang, "menu.collar_label"), classic && initial.render_mode == "3d", &[&collar_none, &collar_red, &collar_blue, &collar_pink, &collar_green])?;
+    let headset_auto = choice("headset_auto", "menu.headphone_auto", |s| s.headphone_mode == "auto")?;
+    let headset_on = choice("headset_on", "menu.headphone_on", |s| s.headphone_mode == "on")?;
+    let headset_off = choice("headset_off", "menu.headphone_off", |s| s.headphone_mode == "off")?;
+    let headset_menu = Submenu::with_items(app, t(lang, "menu.headphone_label"), classic, &[&headset_off, &headset_auto, &headset_on])?;
+
+    let scale_down = MenuItem::with_id(app, "scale_down", t(lang, "tray.scale_down"), true, None::<&str>)?;
+    let scale_up = MenuItem::with_id(app, "scale_up", t(lang, "tray.scale_up"), true, None::<&str>)?;
+    let scale_sep = PredefinedMenuItem::separator(app)?;
+    let scale_25 = choice("scale_25", "tray.scale_25", |s| (s.scale * 100.0).round() == 25.0)?;
+    let scale_50 = choice("scale_50", "tray.scale_50", |s| (s.scale * 100.0).round() == 50.0)?;
+    let scale_75 = choice("scale_75", "tray.scale_75", |s| (s.scale * 100.0).round() == 75.0)?;
+    let scale_100 = choice("scale_100", "tray.scale_100", |s| (s.scale * 100.0).round() == 100.0)?;
+    let scale_125 = choice("scale_125", "tray.scale_125", |s| (s.scale * 100.0).round() == 125.0)?;
+    let scale_150 = choice("scale_150", "tray.scale_150", |s| (s.scale * 100.0).round() == 150.0)?;
     let scale_menu = Submenu::with_items(
         app,
-        t(lang, "tray.scale_menu"),
+        scale_menu_label(initial),
         true,
-        &[&scale_25, &scale_50, &scale_75, &scale_100, &scale_125, &scale_150],
+        &[&scale_down, &scale_up, &scale_sep, &scale_25, &scale_50, &scale_75, &scale_100, &scale_125, &scale_150],
     )?;
 
-    let kb_65 = MenuItem::with_id(app, "kb_65", t(lang, "tray.kb_65"), true, None::<&str>)?;
-    let kb_108 = MenuItem::with_id(app, "kb_108", t(lang, "tray.kb_108"), true, None::<&str>)?;
+    let kb_65 = choice("kb_65", "tray.kb_65", |s| s.keyboard_layout == "65")?;
+    let kb_108 = choice("kb_108", "tray.kb_108", |s| s.keyboard_layout == "108")?;
     let kb_sep = PredefinedMenuItem::separator(app)?;
-    let kb_cat = MenuItem::with_id(app, "kb_cat", t(lang, "tray.kb_cat"), true, None::<&str>)?;
-    let kb_viewer = MenuItem::with_id(app, "kb_viewer", t(lang, "tray.kb_viewer"), true, None::<&str>)?;
+    let kb_cat = choice("kb_cat", "tray.kb_cat", |s| s.keyboard_orientation == "cat")?;
+    let kb_viewer = choice("kb_viewer", "tray.kb_viewer", |s| s.keyboard_orientation == "viewer")?;
     let kb_menu = Submenu::with_items(
         app,
         t(lang, "tray.kb_menu"),
@@ -239,10 +226,10 @@ fn build_tray_menu(
         &[&kb_65, &kb_108, &kb_sep, &kb_cat, &kb_viewer],
     )?;
 
-    let tail_smart = MenuItem::with_id(app, "tail_smart", t(lang, "tray.tail_smart"), true, None::<&str>)?;
-    let tail_custom = MenuItem::with_id(app, "tail_custom", t(lang, "tray.tail_custom"), true, None::<&str>)?;
-    let tail_edge = MenuItem::with_id(app, "tail_edge", t(lang, "tray.tail_edge"), true, None::<&str>)?;
-    let tail_off = MenuItem::with_id(app, "tail_off", t(lang, "tray.tail_off"), true, None::<&str>)?;
+    let tail_smart = choice("tail_smart", "tray.tail_smart", |s| s.tail_key_mode == "smart")?;
+    let tail_custom = choice("tail_custom", "tray.tail_custom", |s| s.tail_key_mode == "custom")?;
+    let tail_edge = choice("tail_edge", "tray.tail_edge", |s| s.tail_key_mode == "edge")?;
+    let tail_off = choice("tail_off", "tray.tail_off", |s| s.tail_key_mode == "off")?;
     let tail_sep = PredefinedMenuItem::separator(app)?;
     let tail_pick = MenuItem::with_id(app, "tail_pick_keys", t(lang, "tray.tail_pick"), true, None::<&str>)?;
     let tail_menu = Submenu::with_items(
@@ -263,27 +250,18 @@ fn build_tray_menu(
     let fps_30 = CheckMenuItem::with_id(app, "fps_30", t(lang, "tray.fps_30"), true, initial.fps_cap == 30, None::<&str>)?;
     let fps_menu = Submenu::with_items(app, t(lang, "tray.fps_menu"), true, &[&fps_60, &fps_30])?;
 
-    let lang_auto = CheckMenuItem::with_id(app, "lang_auto", t(lang, "tray.lang_auto"), true, initial.language == "auto", None::<&str>)?;
-    let lang_sep = PredefinedMenuItem::separator(app)?;
     let lang_zh_cn = CheckMenuItem::with_id(app, "lang_zh-CN", "简体中文", true, initial.language == "zh-CN", None::<&str>)?;
-    let lang_zh_tw = CheckMenuItem::with_id(app, "lang_zh-TW", "繁體中文", true, initial.language == "zh-TW", None::<&str>)?;
     let lang_en_us = CheckMenuItem::with_id(app, "lang_en-US", "English", true, initial.language == "en-US", None::<&str>)?;
-    let lang_ja_jp = CheckMenuItem::with_id(app, "lang_ja-JP", "日本語", true, initial.language == "ja-JP", None::<&str>)?;
-    let lang_ko_kr = CheckMenuItem::with_id(app, "lang_ko-KR", "한국어", true, initial.language == "ko-KR", None::<&str>)?;
     let lang_menu = Submenu::with_items(
         app,
         t(lang, "tray.lang_menu"),
         true,
-        &[
-            &lang_auto,
-            &lang_sep,
-            &lang_zh_cn,
-            &lang_zh_tw,
-            &lang_en_us,
-            &lang_ja_jp,
-            &lang_ko_kr,
-        ],
+        &[&lang_zh_cn, &lang_en_us],
     )?;
+
+    let copy_mcp = MenuItem::with_id(app, "copy_mcp", t(lang, "menu.copy_mcp"), true, None::<&str>)?;
+    let copy_hooks = MenuItem::with_id(app, "copy_hooks", t(lang, "menu.copy_hooks"), true, None::<&str>)?;
+    let mcp_menu = Submenu::with_items(app, t(lang, "tray.mcp_menu"), true, &[&mcp_toggle, &copy_mcp, &copy_hooks])?;
 
     let reset_pos = MenuItem::with_id(app, "reset_pos", t(lang, "tray.reset_pos"), true, None::<&str>)?;
     #[cfg(windows)]
@@ -341,28 +319,17 @@ fn build_tray_menu(
             ],
         )?
     };
-    let check_update = MenuItem::with_id(
-        app,
-        "check_update",
-        tf(
-            lang,
-            "tray.check_update",
-            &[("ver", crate::updater::CURRENT_VERSION.to_string())],
-        ),
-        true,
-        None::<&str>,
-    )?;
     let quit = MenuItem::with_id(app, "quit", t(lang, "tray.quit"), true, None::<&str>)?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
-    #[cfg(windows)]
     let menu = Menu::with_items(
         app,
         &[
             &toggle_show,
             &pause_guard,
+            #[cfg(windows)]
             &restart_as_admin,
             &sep1,
             &click_through,
@@ -371,82 +338,34 @@ fn build_tray_menu(
             &sound_toggle,
             &always_on_top,
             &breed_menu,
+            &render_menu,
+            &collar_menu,
+            &headset_menu,
             &kb_menu,
             &tail_menu,
             &scale_menu,
             &fps_menu,
             &lang_menu,
-            &desktop_shortcut,
-            &display_menu,
-            &reset_pos,
-            &autostart,
-            &obs_menu,
-            &mcp_toggle,
-            &check_update,
-            &sep2,
-            &quit,
-        ],
-    )?;
-
-    #[cfg(target_os = "macos")]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &toggle_show,
-            &pause_guard,
-            &sep1,
-            &click_through,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
-            &always_on_top,
-            &breed_menu,
-            &kb_menu,
-            &tail_menu,
-            &scale_menu,
-            &fps_menu,
-            &lang_menu,
+            #[cfg(target_os = "macos")]
             &mac_input_menu,
+            #[cfg(windows)]
+            &desktop_shortcut,
+            #[cfg(any(windows, target_os = "macos"))]
             &display_menu,
             &reset_pos,
             &autostart,
-            &obs_menu,
-            &mcp_toggle,
-            &check_update,
-            &sep2,
-            &quit,
-        ],
-    )?;
-
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &toggle_show,
-            &pause_guard,
-            &sep1,
-            &click_through,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
-            &always_on_top,
-            &breed_menu,
-            &kb_menu,
-            &tail_menu,
-            &scale_menu,
-            &fps_menu,
-            &lang_menu,
-            &reset_pos,
-            &autostart,
-            &obs_menu,
-            &mcp_toggle,
-            &check_update,
+            &mcp_menu,
             &sep2,
             &quit,
         ],
     )?;
 
     let handles = TrayCheckHandles {
+        choices,
+        render_menu,
+        collar_menu,
+        headset_menu,
+        scale_menu,
         pause_guard,
         click_through,
         key_bubbles,
@@ -454,40 +373,82 @@ fn build_tray_menu(
         sound_toggle,
         always_on_top,
         autostart,
-        obs_toggle,
-        obs_hide_pet,
         mcp_toggle,
         fps_60,
         fps_30,
-        lang_auto,
         lang_zh_cn,
-        lang_zh_tw,
         lang_en_us,
-        lang_ja_jp,
-        lang_ko_kr,
     };
 
     Ok((menu, handles))
 }
 
 pub fn refresh_tray_language(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = handle.state::<AppState>();
+        let settings = state.settings.lock().unwrap().clone();
+        let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
+        if let Ok((new_menu, new_handles)) = build_tray_menu(&handle, &settings, paused) {
+            if let Ok(mut guard) = active_handles().lock() {
+                *guard = Some(new_handles);
+            }
+            if let Some(tray) = handle.tray_by_id("kuro-tray") {
+                let _ = tray.set_menu(Some(new_menu));
+                let tip = if paused {
+                    format!("KuroCat ({})", t(&settings.language, "tray.pause_guard"))
+                } else {
+                    default_tray_tooltip(&settings.language)
+                };
+                let _ = tray.set_tooltip(Some(tip));
+            }
+        }
+    });
+}
+
+fn set_appearance(app: &AppHandle, update: impl FnOnce(&mut AppSettings)) {
     let state = app.state::<AppState>();
-    let settings = state.settings.lock().unwrap().clone();
-    let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
-    if let Ok((new_menu, new_handles)) = build_tray_menu(app, &settings, paused) {
-        if let Ok(mut guard) = active_handles().lock() {
-            *guard = Some(new_handles);
-        }
-        if let Some(tray) = app.tray_by_id("kuro-tray") {
-            let _ = tray.set_menu(Some(new_menu));
-            let tip = if paused {
-                format!("KuroCat ({})", t(&settings.language, "tray.pause_guard"))
-            } else {
-                default_tray_tooltip(&settings.language)
-            };
-            let _ = tray.set_tooltip(Some(tip));
-        }
-    }
+    let updated = {
+        let mut s = state.settings.lock().unwrap();
+        update(&mut s);
+        crate::config::save_settings(&s);
+        s.clone()
+    };
+    let _ = app.emit("kuro-settings", updated);
+}
+
+// A native tray action does not focus the pet WebView, so browser clipboard writes may be denied.
+fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    #[cfg(windows)]
+    let (mut command, data) = {
+        use std::os::windows::process::CommandExt;
+        let mut command = Command::new("clip.exe");
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let data = text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+        (command, data)
+    };
+    #[cfg(target_os = "macos")]
+    let (mut command, data) = (Command::new("pbcopy"), text.as_bytes());
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let (mut command, data) = {
+        let command = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            Command::new("wl-copy")
+        } else {
+            let mut cmd = Command::new("xclip");
+            cmd.args(["-selection", "clipboard"]);
+            cmd
+        };
+        (command, text.as_bytes())
+    };
+
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let written = child.stdin.take().unwrap().write_all(&data);
+    let status = child.wait()?;
+    written?;
+    if status.success() { Ok(()) } else { Err(std::io::Error::other("clipboard write failed")) }
 }
 
 fn apply_language_and_save(app: &AppHandle, raw_lang: &str) {
@@ -522,7 +483,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
 
     let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
 
-    // Keep tray checkmarks synchronized when settings change from right-click menu, toast, or MCP.
+    // Keep the native menu in sync with settings changed via the pet or MCP.
     app.listen("kuro-settings", move |ev| {
         if let Ok(s) = serde_json::from_str::<AppSettings>(ev.payload()) {
             sync_checkmarks(&s);
@@ -583,15 +544,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         set_pet_visible(app, true);
                     } else {
                         let next_vis = !is_pet_visible(app);
-                        if next_vis {
-                            let mut s = state.settings.lock().unwrap();
-                            if s.obs_hide_pet {
-                                s.obs_hide_pet = false;
-                                crate::config::save_settings(&s);
-                                sync_checkmarks(&s);
-                                let _ = app.emit("kuro-settings", s.clone());
-                            }
-                        }
                         set_pet_visible(app, next_vis);
                     }
                 }
@@ -689,67 +641,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         let _ = app.emit("kuro-settings", updated);
                     }
                 }
-                "obs_toggle" => {
-                    let (enabled, port, updated) = {
-                        let mut s = state.settings.lock().unwrap();
-                        s.obs_enabled = !s.obs_enabled;
-                        if !s.obs_enabled {
-                            s.obs_hide_pet = false;
-                        }
-                        if s.obs_port == 0 {
-                            s.obs_port = 27421;
-                        }
-                        crate::config::save_settings(&s);
-                        (s.obs_enabled, s.obs_port, s.clone())
-                    };
-                    crate::obs::sync_obs_server(app, enabled, port);
-                    sync_checkmarks(&updated);
-                    if !enabled && !state.paused_guard.load(std::sync::atomic::Ordering::Relaxed) {
-                        set_pet_visible(app, true);
-                    }
-                    let _ = app.emit("kuro-settings", updated);
-                }
-                "obs_hide_pet" => {
-                    let (hide_now, port, updated) = {
-                        let mut s = state.settings.lock().unwrap();
-                        let next_hide = !(s.obs_enabled && s.obs_hide_pet);
-                        if next_hide && !s.obs_enabled {
-                            s.obs_enabled = true;
-                        }
-                        if s.obs_port == 0 {
-                            s.obs_port = 27421;
-                        }
-                        s.obs_hide_pet = next_hide;
-                        crate::config::save_settings(&s);
-                        (next_hide, s.obs_port, s.clone())
-                    };
-                    crate::obs::sync_obs_server(app, updated.obs_enabled, port);
-                    sync_checkmarks(&updated);
-                    if !state.paused_guard.load(std::sync::atomic::Ordering::Relaxed) {
-                        set_pet_visible(app, !hide_now);
-                    }
-                    let _ = app.emit("kuro-settings", updated);
-                }
-                "obs_open_browser" => {
-                    let (port, enabled_changed, updated) = {
-                        let mut s = state.settings.lock().unwrap();
-                        if s.obs_port == 0 {
-                            s.obs_port = 27421;
-                        }
-                        let changed = !s.obs_enabled;
-                        if changed {
-                            s.obs_enabled = true;
-                            crate::config::save_settings(&s);
-                        }
-                        (s.obs_port, changed, s.clone())
-                    };
-                    crate::obs::sync_obs_server(app, true, port);
-                    if enabled_changed {
-                        sync_checkmarks(&updated);
-                        let _ = app.emit("kuro-settings", updated);
-                    }
-                    crate::updater::open_url_in_browser(&crate::obs::obs_url(port));
-                }
                 "mcp_toggle" => {
                     let updated = {
                         let mut s = state.settings.lock().unwrap();
@@ -764,13 +655,41 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     sync_checkmarks(&updated);
                     let _ = app.emit("kuro-settings", updated);
                 }
+                "copy_mcp" | "copy_hooks" => {
+                    let text = if event.id().as_ref() == "copy_mcp" {
+                        crate::get_mcp_config()
+                    } else {
+                        crate::get_agent_hooks_config(app.state::<AppState>())
+                    };
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        let copied = copy_to_clipboard(&text).is_ok();
+                        if let Some(tray) = app.tray_by_id("kuro-tray") {
+                            let lang = app.state::<AppState>().settings.lock().unwrap().language.clone();
+                            let key = if copied { "menu.copied_hint" } else { "tray.copy_failed" };
+                            let _ = tray.set_tooltip(Some(format!("KuroCat · {}", t(&lang, key))));
+                        }
+                    });
+                }
+                id @ ("render_2d" | "render_3d") => {
+                    set_appearance(app, |s| s.render_mode = id["render_".len()..].to_string());
+                }
+                id @ ("collar_none" | "collar_red" | "collar_blue" | "collar_pink" | "collar_green") => {
+                    set_appearance(app, |s| s.collar_color = id["collar_".len()..].to_string());
+                }
+                id @ ("headset_off" | "headset_on" | "headset_auto") => {
+                    set_appearance(app, |s| s.headphone_mode = id["headset_".len()..].to_string());
+                }
+                id @ ("scale_down" | "scale_up") => {
+                    let percent = (state.settings.lock().unwrap().scale * 100.0).round();
+                    let step = if id == "scale_up" { 1.0 } else { -1.0 };
+                    apply_scale_and_save(app, (percent + step) / 100.0);
+                }
                 "breed_black" => apply_breed_and_save(app, "black"),
-                "breed_ragdoll" => apply_breed_and_save(app, "ragdoll"),
-                "breed_orange" => apply_breed_and_save(app, "orange-tabby"),
-                "breed_calico" => apply_breed_and_save(app, "calico"),
-                "breed_tuxedo" => apply_breed_and_save(app, "tuxedo"),
-                "breed_siamese" => apply_breed_and_save(app, "siamese"),
                 "breed_dafeiyu" => apply_breed_and_save(app, "dafeiyu"),
+                "breed_dafeiyu_refined" => apply_breed_and_save(app, "dafeiyu-refined"),
+                "breed_white_dragon" => apply_breed_and_save(app, "white-dragon"),
+                "breed_white_dragon_ornate" => apply_breed_and_save(app, "white-dragon-ornate"),
                 "scale_25" => apply_scale_and_save(app, 0.25),
                 "scale_50" => apply_scale_and_save(app, 0.5),
                 "scale_75" => apply_scale_and_save(app, 0.75),
@@ -791,12 +710,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 }
                 "fps_60" => apply_fps_cap_and_save(app, 0),
                 "fps_30" => apply_fps_cap_and_save(app, 30),
-                "lang_auto" => apply_language_and_save(app, "auto"),
                 "lang_zh-CN" => apply_language_and_save(app, "zh-CN"),
-                "lang_zh-TW" => apply_language_and_save(app, "zh-TW"),
                 "lang_en-US" => apply_language_and_save(app, "en-US"),
-                "lang_ja-JP" => apply_language_and_save(app, "ja-JP"),
-                "lang_ko-KR" => apply_language_and_save(app, "ko-KR"),
                 "desktop_shortcut" => {
                     let _ = crate::config::create_desktop_shortcut();
                 }
@@ -819,52 +734,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 #[cfg(target_os = "macos")]
                 "mac_open_accessibility" => {
                     crate::input_hook::macos_hook::open_macos_privacy_pane("accessibility");
-                }
-                "check_update" => {
-                    let app_clone = app.clone();
-                    let lang = state.settings.lock().unwrap().language.clone();
-                    set_pet_visible(app, true);
-                    let _ = app_clone.emit(
-                        "kuro-update-status",
-                        crate::updater::UpdateProgressEvent {
-                            stage: "checking".to_string(),
-                            message: t(&lang, "toast.checking"),
-                            info: None,
-                        },
-                    );
-                    std::thread::spawn(move || match crate::updater::check_latest_update() {
-                        Ok(info) => {
-                            let (stage, msg) = if info.has_update {
-                                (
-                                    "available",
-                                    tf(&lang, "toast.available", &[("ver", info.latest_version.clone())]),
-                                )
-                            } else {
-                                (
-                                    "up_to_date",
-                                    tf(&lang, "toast.up_to_date", &[("ver", info.current_version.clone())]),
-                                )
-                            };
-                            let _ = app_clone.emit(
-                                "kuro-update-status",
-                                crate::updater::UpdateProgressEvent {
-                                    stage: stage.to_string(),
-                                    message: msg,
-                                    info: Some(info),
-                                },
-                            );
-                        }
-                        Err(err) => {
-                            let _ = app_clone.emit(
-                                "kuro-update-status",
-                                crate::updater::UpdateProgressEvent {
-                                    stage: "error".to_string(),
-                                    message: err,
-                                    info: None,
-                                },
-                            );
-                        }
-                    });
                 }
                 "reset_pos" => reset_window_position(app),
                 "quit" => {

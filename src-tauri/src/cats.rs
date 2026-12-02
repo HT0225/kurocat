@@ -25,7 +25,7 @@ fn default_opacity() -> f64 {
     0.85
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatSkinConfig {
     pub id: String,
@@ -156,25 +156,14 @@ pub fn cats_path() -> PathBuf {
     crate::config::app_data_dir().join("cats.json")
 }
 
-pub fn sanitize_cat_id(raw: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim_matches('-').to_string();
-    if trimmed.is_empty() {
-        "custom-cat".to_string()
-    } else {
-        trimmed.chars().take(36).collect()
-    }
+pub const CAT_IDS: [&str; 5] = ["black", "dafeiyu", "dafeiyu-refined", "white-dragon", "white-dragon-ornate"];
+
+pub fn supported_cat_id(raw: &str) -> Option<&'static str> {
+    CAT_IDS.into_iter().find(|id| id.eq_ignore_ascii_case(raw.trim()))
+}
+
+fn require_cat_id(raw: &str) -> Result<&'static str, String> {
+    supported_cat_id(raw).ok_or_else(|| format!("Unknown cat ID '{raw}'. Available IDs: {CAT_IDS:?}"))
 }
 
 pub fn builtin_cats() -> Vec<CatSkinConfig> {
@@ -220,256 +209,6 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: Some("rgba(216, 218, 222, 0.64)".to_string()),
             accent_color: Some("#d2f244".to_string()),
             accent_side_color: Some("#8cb014".to_string()),
-            face_shape: None,
-            head_width: None,
-            jaw_squareness: None,
-            ear_shape: None,
-            ear_scale: None,
-            eye_squint: None,
-            body_chubbiness: None,
-            spots: vec![],
-        },
-        CatSkinConfig {
-            id: "ragdoll".to_string(),
-            name: "布偶猫".to_string(),
-            emoji: Some("🐱".to_string()),
-            builtin: true,
-            fur_color: "#fbf9f3".to_string(),
-            fur_secondary_color: Some("#e8e2d6".to_string()),
-            outline_color: Some("#5d5148".to_string()),
-            leg_line_color: Some("rgba(93, 81, 72, 0.65)".to_string()),
-            pattern: Some("bicolor".to_string()),
-            mask_color: Some("#9e8e7f".to_string()),
-            forehead_bridge_color: Some("#d0c2b0".to_string()),
-            flank_color: Some("#8a7b6c".to_string()),
-            belly_bib_color: Some("#fbf9f3".to_string()),
-            stripe_color: None,
-            calico_patch_color: None,
-            ear_outer_color: Some("#8b7c6e".to_string()),
-            ear_tip_color: Some("#463b33".to_string()),
-            ear_inner_color: Some("#dec4be".to_string()),
-            ear_tuft_color: Some("#fcf9f2".to_string()),
-            tail_color: Some("#726356".to_string()),
-            tail_tip_color: Some("#584b40".to_string()),
-            tail_fluffy: Some(true),
-            tail_stripes: Some(false),
-            eye_color_top: "#2c5594".to_string(),
-            eye_color_bottom: Some("#a3d2f2".to_string()),
-            pupil_color: Some("#101624".to_string()),
-            eye_catchlight: Some(true),
-            eye_rim_color: Some("rgba(34, 39, 54, 0.85)".to_string()),
-            squint_color: Some("#212533".to_string()),
-            squint_glow_color: Some("rgba(174, 224, 255, 0.72)".to_string()),
-            nose_color: Some("#ee8e9e".to_string()),
-            mouth_color: Some("rgba(72, 77, 92, 0.80)".to_string()),
-            blush_color: Some("#f492a6".to_string()),
-            whisker_color: Some("rgba(98, 86, 76, 0.52)".to_string()),
-            arm_color: Some("#f9f6ef".to_string()),
-            paw_color: Some("#fcfaf4".to_string()),
-            paw_outline_color: Some("#5d5148".to_string()),
-            arm_crease_color: None,
-            accent_color: Some("#7ac7ff".to_string()),
-            accent_side_color: Some("#4690d8".to_string()),
-            face_shape: None,
-            head_width: None,
-            jaw_squareness: None,
-            ear_shape: None,
-            ear_scale: None,
-            eye_squint: None,
-            body_chubbiness: None,
-            spots: vec![],
-        },
-        CatSkinConfig {
-            id: "orange-tabby".to_string(),
-            name: "大橘猫".to_string(),
-            emoji: Some("🍊".to_string()),
-            builtin: true,
-            fur_color: "#f2a452".to_string(),
-            fur_secondary_color: Some("#e38c38".to_string()),
-            outline_color: Some("#6b4322".to_string()),
-            leg_line_color: Some("rgba(107, 67, 34, 0.60)".to_string()),
-            pattern: Some("tabby".to_string()),
-            mask_color: None,
-            forehead_bridge_color: None,
-            flank_color: None,
-            belly_bib_color: Some("#fdf6e8".to_string()),
-            stripe_color: Some("#b85d19".to_string()),
-            calico_patch_color: None,
-            ear_outer_color: Some("#e38c38".to_string()),
-            ear_tip_color: None,
-            ear_inner_color: Some("#f3b9b5".to_string()),
-            ear_tuft_color: None,
-            tail_color: Some("#eb9640".to_string()),
-            tail_tip_color: Some("#b85d19".to_string()),
-            tail_fluffy: Some(false),
-            tail_stripes: Some(true),
-            eye_color_top: "#b86b14".to_string(),
-            eye_color_bottom: Some("#ffd369".to_string()),
-            pupil_color: Some("#141210".to_string()),
-            eye_catchlight: Some(true),
-            eye_rim_color: Some("rgba(82, 52, 24, 0.78)".to_string()),
-            squint_color: Some("#523318".to_string()),
-            squint_glow_color: None,
-            nose_color: Some("#ee8d98".to_string()),
-            mouth_color: Some("rgba(92, 62, 36, 0.80)".to_string()),
-            blush_color: Some("#f596a2".to_string()),
-            whisker_color: Some("rgba(107, 67, 34, 0.56)".to_string()),
-            arm_color: Some("#f2a452".to_string()),
-            paw_color: Some("#fdf6e8".to_string()),
-            paw_outline_color: Some("#6b4322".to_string()),
-            arm_crease_color: None,
-            accent_color: Some("#ffb347".to_string()),
-            accent_side_color: Some("#cc7a16".to_string()),
-            face_shape: None,
-            head_width: None,
-            jaw_squareness: None,
-            ear_shape: None,
-            ear_scale: None,
-            eye_squint: None,
-            body_chubbiness: None,
-            spots: vec![],
-        },
-        CatSkinConfig {
-            id: "calico".to_string(),
-            name: "三花猫".to_string(),
-            emoji: Some("🌸".to_string()),
-            builtin: true,
-            fur_color: "#fcfaf5".to_string(),
-            fur_secondary_color: Some("#f1ece2".to_string()),
-            outline_color: Some("#4f4640".to_string()),
-            leg_line_color: Some("rgba(79, 70, 64, 0.60)".to_string()),
-            pattern: Some("calico".to_string()),
-            mask_color: Some("#ea9446".to_string()),
-            forehead_bridge_color: None,
-            flank_color: None,
-            belly_bib_color: None,
-            stripe_color: None,
-            calico_patch_color: Some("#3c3634".to_string()),
-            ear_outer_color: Some("#3c3634".to_string()),
-            ear_tip_color: None,
-            ear_inner_color: Some("#f2bfc4".to_string()),
-            ear_tuft_color: None,
-            tail_color: Some("#3c3634".to_string()),
-            tail_tip_color: Some("#ea9446".to_string()),
-            tail_fluffy: Some(false),
-            tail_stripes: Some(false),
-            eye_color_top: "#5a8f3d".to_string(),
-            eye_color_bottom: Some("#c9e87c".to_string()),
-            pupil_color: Some("#101412".to_string()),
-            eye_catchlight: Some(true),
-            eye_rim_color: Some("rgba(46, 44, 42, 0.80)".to_string()),
-            squint_color: Some("#383230".to_string()),
-            squint_glow_color: None,
-            nose_color: Some("#ef95a2".to_string()),
-            mouth_color: Some("rgba(76, 68, 66, 0.80)".to_string()),
-            blush_color: Some("#f498a8".to_string()),
-            whisker_color: Some("rgba(86, 76, 70, 0.56)".to_string()),
-            arm_color: Some("#fcfaf5".to_string()),
-            paw_color: Some("#fcfaf5".to_string()),
-            paw_outline_color: Some("#4f4640".to_string()),
-            arm_crease_color: None,
-            accent_color: Some("#ffa6c1".to_string()),
-            accent_side_color: Some("#cc6c8b".to_string()),
-            face_shape: None,
-            head_width: None,
-            jaw_squareness: None,
-            ear_shape: None,
-            ear_scale: None,
-            eye_squint: None,
-            body_chubbiness: None,
-            spots: vec![],
-        },
-        CatSkinConfig {
-            id: "tuxedo".to_string(),
-            name: "奶牛猫".to_string(),
-            emoji: Some("🐄".to_string()),
-            builtin: true,
-            fur_color: "#1d1f24".to_string(),
-            fur_secondary_color: Some("#15171b".to_string()),
-            outline_color: Some("#141519".to_string()),
-            leg_line_color: Some("rgba(120, 126, 138, 0.58)".to_string()),
-            pattern: Some("tuxedo".to_string()),
-            mask_color: None,
-            forehead_bridge_color: None,
-            flank_color: None,
-            belly_bib_color: Some("#faf9f5".to_string()),
-            stripe_color: None,
-            calico_patch_color: None,
-            ear_outer_color: Some("#1d1f24".to_string()),
-            ear_tip_color: None,
-            ear_inner_color: Some("#dfb6bc".to_string()),
-            ear_tuft_color: None,
-            tail_color: Some("#1d1f24".to_string()),
-            tail_tip_color: Some("#faf9f5".to_string()),
-            tail_fluffy: Some(false),
-            tail_stripes: Some(false),
-            eye_color_top: "#6db840".to_string(),
-            eye_color_bottom: Some("#d8f568".to_string()),
-            pupil_color: Some("#0e1012".to_string()),
-            eye_catchlight: Some(true),
-            eye_rim_color: None,
-            squint_color: Some("#c8f052".to_string()),
-            squint_glow_color: None,
-            nose_color: Some("#ee9aa6".to_string()),
-            mouth_color: Some("rgba(56, 60, 68, 0.78)".to_string()),
-            blush_color: Some("#f492a6".to_string()),
-            whisker_color: Some("rgba(214, 218, 224, 0.62)".to_string()),
-            arm_color: Some("#1d1f24".to_string()),
-            paw_color: Some("#faf9f5".to_string()),
-            paw_outline_color: Some("#2c2f38".to_string()),
-            arm_crease_color: Some("rgba(216, 218, 222, 0.56)".to_string()),
-            accent_color: Some("#7ee8a6".to_string()),
-            accent_side_color: Some("#3aa666".to_string()),
-            face_shape: None,
-            head_width: None,
-            jaw_squareness: None,
-            ear_shape: None,
-            ear_scale: None,
-            eye_squint: None,
-            body_chubbiness: None,
-            spots: vec![],
-        },
-        CatSkinConfig {
-            id: "siamese".to_string(),
-            name: "暹罗猫".to_string(),
-            emoji: Some("🤎".to_string()),
-            builtin: true,
-            fur_color: "#f3eadb".to_string(),
-            fur_secondary_color: Some("#e2d4be".to_string()),
-            outline_color: Some("#4c3b30".to_string()),
-            leg_line_color: Some("rgba(76, 59, 48, 0.58)".to_string()),
-            pattern: Some("siamese".to_string()),
-            mask_color: Some("#4a382c".to_string()),
-            forehead_bridge_color: None,
-            flank_color: Some("#cbb9a0".to_string()),
-            belly_bib_color: None,
-            stripe_color: None,
-            calico_patch_color: None,
-            ear_outer_color: Some("#3e2e24".to_string()),
-            ear_tip_color: Some("#2c2018".to_string()),
-            ear_inner_color: Some("#bfa494".to_string()),
-            ear_tuft_color: None,
-            tail_color: Some("#4a382c".to_string()),
-            tail_tip_color: Some("#2c2018".to_string()),
-            tail_fluffy: Some(false),
-            tail_stripes: Some(false),
-            eye_color_top: "#245ab8".to_string(),
-            eye_color_bottom: Some("#8ad4ff".to_string()),
-            pupil_color: Some("#0e1320".to_string()),
-            eye_catchlight: Some(true),
-            eye_rim_color: Some("rgba(28, 22, 18, 0.80)".to_string()),
-            squint_color: Some("#8ad4ff".to_string()),
-            squint_glow_color: None,
-            nose_color: Some("#3c2b22".to_string()),
-            mouth_color: Some("rgba(56, 42, 34, 0.78)".to_string()),
-            blush_color: Some("#e89aa6".to_string()),
-            whisker_color: Some("rgba(98, 82, 70, 0.58)".to_string()),
-            arm_color: Some("#5a4638".to_string()),
-            paw_color: Some("#3c2c22".to_string()),
-            paw_outline_color: Some("#2c2018".to_string()),
-            arm_crease_color: Some("rgba(220, 208, 194, 0.45)".to_string()),
-            accent_color: Some("#72c4ff".to_string()),
-            accent_side_color: Some("#3a84c8".to_string()),
             face_shape: None,
             head_width: None,
             jaw_squareness: None,
@@ -529,24 +268,51 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             body_chubbiness: None,
             spots: vec![],
         },
+        CatSkinConfig {
+            id: "dafeiyu-refined".to_string(),
+            name: "大肥鱼·精绘".to_string(),
+            emoji: Some("🐳".to_string()),
+            builtin: true,
+            fur_color: "#3c5894".to_string(),
+            eye_color_top: "#295aa8".to_string(),
+            accent_color: Some("#5cc8ff".to_string()),
+            accent_side_color: Some("#2563eb".to_string()),
+            ..CatSkinConfig::default()
+        },
+        CatSkinConfig {
+            id: "white-dragon".to_string(),
+            name: "白毛小龙娘".to_string(),
+            emoji: Some("🐉".to_string()),
+            builtin: true,
+            fur_color: "#ded3ed".to_string(),
+            eye_color_top: "#7653aa".to_string(),
+            accent_color: Some("#c9a6f5".to_string()),
+            accent_side_color: Some("#8056bb".to_string()),
+            ..CatSkinConfig::default()
+        },
+        CatSkinConfig {
+            id: "white-dragon-ornate".to_string(),
+            name: "白龙·绮装".to_string(),
+            emoji: Some("🐉".to_string()),
+            builtin: true,
+            fur_color: "#e4daf4".to_string(),
+            eye_color_top: "#7653aa".to_string(),
+            accent_color: Some("#c9a6f5".to_string()),
+            accent_side_color: Some("#8056bb".to_string()),
+            ..CatSkinConfig::default()
+        },
     ]
 }
 
-pub fn load_custom_cats() -> Vec<CatSkinConfig> {
-    let path = cats_path();
-    if let Ok(content) = fs::read_to_string(&path) {
-        if let Ok(mut parsed) = serde_json::from_str::<Vec<CatSkinConfig>>(&content) {
-            for c in &mut parsed {
-                c.id = sanitize_cat_id(&c.id);
-                c.builtin = false;
-            }
-            return parsed;
-        }
+fn load_stored_cats() -> Result<Vec<serde_json::Value>, String> {
+    match fs::read_to_string(cats_path()) {
+        Ok(content) => serde_json::from_str(&content).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
     }
-    vec![]
 }
 
-pub fn save_custom_cats(cats: &[CatSkinConfig]) -> Result<(), String> {
+fn save_custom_cats(cats: &[serde_json::Value]) -> Result<(), String> {
     static NEXT_WRITE: AtomicUsize = AtomicUsize::new(0);
     let path = cats_path();
     if let Some(parent) = path.parent() {
@@ -564,16 +330,16 @@ pub fn save_custom_cats(cats: &[CatSkinConfig]) -> Result<(), String> {
 
 pub fn all_cats() -> Vec<CatSkinConfig> {
     let mut list = builtin_cats();
-    let custom = load_custom_cats();
-    for mut c in custom {
-        c.builtin = false;
-        if let Some(existing) = list.iter_mut().find(|x| x.id == c.id) {
-            // Mark overridden built-in entries as customized (`builtin = false`) so both 2D & 3D
-            // renderers and localized menu labels immediately honor the user's custom appearance.
-            // Deleting the custom override via `delete_cat` restores the original built-in skin.
-            *existing = c;
-        } else {
-            list.push(c);
+    for entry in load_stored_cats().unwrap_or_default() {
+        let Some(id) = entry.get("id").and_then(|id| id.as_str()).and_then(supported_cat_id) else {
+            continue;
+        };
+        if let Ok(mut skin) = serde_json::from_value::<CatSkinConfig>(entry) {
+            skin.id = id.to_string();
+            skin.builtin = false;
+            if let Some(slot) = list.iter_mut().find(|skin| skin.id == id) {
+                *slot = skin;
+            }
         }
     }
     list
@@ -632,7 +398,7 @@ pub fn normalize_ear_shape(raw: &str) -> Option<String> {
 }
 
 pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> {
-    cat.id = sanitize_cat_id(&cat.id);
+    cat.id = require_cat_id(&cat.id)?.to_string();
     if cat.name.trim().is_empty() {
         cat.name = cat.id.clone();
     } else {
@@ -757,13 +523,7 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
 pub fn upsert_custom_cat(mut cat: CatSkinConfig) -> Result<CatSkinConfig, String> {
     sanitize_and_validate_cat(&mut cat)?;
 
-    let mut custom = load_custom_cats();
-    if let Some(existing) = custom.iter_mut().find(|c| c.id == cat.id) {
-        *existing = cat.clone();
-    } else {
-        custom.push(cat.clone());
-    }
-    save_custom_cats(&custom)?;
+    update_override(&cat.id, Some(&cat))?;
     Ok(cat)
 }
 
@@ -772,11 +532,11 @@ pub fn patch_custom_cat(
     id: &str,
     patch: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<CatSkinConfig, String> {
-    let clean_id = sanitize_cat_id(id);
+    let clean_id = require_cat_id(id)?;
     let existing = all_cats()
         .into_iter()
         .find(|c| c.id == clean_id)
-        .ok_or_else(|| format!("Cat '{}' not found. Use upsert_cat to create a new cat.", clean_id))?;
+        .ok_or_else(|| format!("Cat '{}' not found.", clean_id))?;
 
     let mut base = serde_json::to_value(&existing).map_err(|e| e.to_string())?;
     let Some(obj) = base.as_object_mut() else {
@@ -793,26 +553,30 @@ pub fn patch_custom_cat(
     upsert_custom_cat(parsed)
 }
 
-pub fn delete_custom_cat(id: &str) -> Result<bool, String> {
-    let clean_id = sanitize_cat_id(id);
-    let mut custom = load_custom_cats();
-    let before = custom.len();
-    custom.retain(|c| c.id != clean_id);
-    if custom.len() == before {
+fn update_override(id: &str, skin: Option<&CatSkinConfig>) -> Result<bool, String> {
+    // Keep unlisted legacy records intact when either supported role is edited.
+    let id = require_cat_id(id)?;
+    let mut entries = load_stored_cats()?;
+    let old_len = entries.len();
+    entries.retain(|entry| {
+        entry.get("id").and_then(|v| v.as_str()).and_then(supported_cat_id) != Some(id)
+    });
+    if let Some(skin) = skin {
+        entries.push(serde_json::to_value(skin).map_err(|e| e.to_string())?);
+    } else if entries.len() == old_len {
         return Ok(false);
     }
-    save_custom_cats(&custom)?;
+    save_custom_cats(&entries)?;
     Ok(true)
 }
 
-pub fn cat_exists(id: &str) -> bool {
-    let clean = sanitize_cat_id(id);
-    all_cats().iter().any(|c| c.id == clean)
+pub fn delete_custom_cat(id: &str) -> Result<bool, String> {
+    update_override(id, None)
 }
 
 pub fn cat_schema_guide() -> serde_json::Value {
     serde_json::json!({
-        "description": "KuroCat Custom Cat & Animal Skin Schema (v5.1.3). Pass any JSON to upsert_cat (with activate: true) or partially modify an existing cat with patch_cat — hot-reloads live in both 2D & 3D!",
+        "description": "KuroCat role and skin settings. The classic black cat renders configurable skin fields. Illustrated roles use fixed artwork.",
         "patterns": {
             "solid": "Single coat color (e.g., British Shorthair blue, white Persian, golden chinchilla, black cat, capybara)",
             "bicolor": "Ragdoll / bicolor inverted-V face mask (uses maskColor, foreheadBridgeColor, flankColor)",
@@ -839,106 +603,10 @@ pub fn cat_schema_guide() -> serde_json::Value {
         "spotsGuide": {
             "maxIn3D": 16,
             "units": "For 'head' and 'body': x and y are normalized (-1.0..1.0; +x right, +y down in 2D and auto-mirrored in 3D). For 'leftArm'/'rightArm': x is 0.0..1.0 shoulder-to-paw. IMPORTANT: rx and ry are in 2D canvas pixels (recommended 6..42; e.g. 14 is a medium spot, 28 is a big patch).",
-            "tip": "Use new custom IDs (e.g. 'bengal-tiger', 'tibetan-fox', 'my-calico') instead of built-in IDs unless you intentionally want to override a built-in skin (delete_cat resets an overridden built-in)."
+            "tip": "Use a listed role ID to select a role. BigFish and White Dragon Girl styles use their own illustrations."
         },
         "examples": {
-            "bengalTiger": {
-                "id": "bengal-tiger",
-                "name": "霸气小老虎",
-                "emoji": "🐯",
-                "pattern": "tabby",
-                "faceShape": "wide",
-                "headWidth": 1.16,
-                "jawSquareness": 0.42,
-                "earShape": "round",
-                "earScale": 0.92,
-                "eyeSquint": 0.16,
-                "bodyChubbiness": 1.12,
-                "furColor": "#f49235",
-                "furSecondaryColor": "#df7820",
-                "outlineColor": "#4c2c12",
-                "bellyBibColor": "#fff7ea",
-                "stripeColor": "#231a16",
-                "earOuterColor": "#231a16",
-                "earInnerColor": "#f4c8b4",
-                "tailColor": "#eb882c",
-                "tailTipColor": "#231a16",
-                "tailStripes": true,
-                "eyeColorTop": "#c97a10",
-                "eyeColorBottom": "#ffdf6b",
-                "eyeCatchlight": true,
-                "noseColor": "#e87884",
-                "blushColor": "#f596a2",
-                "armColor": "#f49235",
-                "pawColor": "#fff7ea",
-                "accentColor": "#ff9e2c",
-                "accentSideColor": "#c4620a",
-                "spots": [
-                    { "part": "head", "x": 0.0, "y": -0.58, "rx": 18, "ry": 5, "color": "#231a16", "opacity": 0.9 },
-                    { "part": "head", "x": -0.68, "y": 0.12, "rx": 14, "ry": 12, "color": "#fff7ea", "opacity": 0.95 },
-                    { "part": "head", "x": 0.68, "y": 0.12, "rx": 14, "ry": 12, "color": "#fff7ea", "opacity": 0.95 }
-                ]
-            },
-            "tibetanFox": {
-                "id": "tibetan-fox",
-                "name": "淡定藏狐",
-                "emoji": "🦊",
-                "pattern": "solid",
-                "faceShape": "square",
-                "headWidth": 1.22,
-                "jawSquareness": 0.94,
-                "earShape": "small",
-                "earScale": 0.76,
-                "eyeSquint": 0.50,
-                "bodyChubbiness": 1.04,
-                "furColor": "#c9a67d",
-                "furSecondaryColor": "#a88966",
-                "outlineColor": "#4e4032",
-                "bellyBibColor": "#efe9de",
-                "earOuterColor": "#a3825c",
-                "earTipColor": "#63503b",
-                "earInnerColor": "#dfd3c3",
-                "tailColor": "#b89670",
-                "tailTipColor": "#f4f1ea",
-                "tailFluffy": true,
-                "eyeColorTop": "#7c6742",
-                "eyeColorBottom": "#cdb278",
-                "eyeCatchlight": false,
-                "noseColor": "#2c2420",
-                "mouthColor": "#4d3e34",
-                "whiskerColor": "rgba(78, 64, 50, 0.5)",
-                "armColor": "#b8956e",
-                "pawColor": "#ede6da",
-                "accentColor": "#d9a86c",
-                "accentSideColor": "#9a6d38",
-                "spots": [
-                    { "part": "head", "x": 0.0, "y": 0.44, "rx": 34, "ry": 15, "color": "#f2ece2", "opacity": 0.94 },
-                    { "part": "head", "x": -0.74, "y": 0.20, "rx": 16, "ry": 18, "color": "#ded3c4", "opacity": 0.72 },
-                    { "part": "head", "x": 0.74, "y": 0.20, "rx": 16, "ry": 18, "color": "#ded3c4", "opacity": 0.72 }
-                ]
-            },
-            "myCalico": {
-                "id": "my-calico",
-                "name": "定制三花",
-                "emoji": "🌸",
-                "pattern": "calico",
-                "furColor": "#fcfaf5",
-                "outlineColor": "#4f4640",
-                "maskColor": "#ea9446",
-                "calicoPatchColor": "#3c3634",
-                "earOuterColor": "#3c3634",
-                "earInnerColor": "#f2bfc4",
-                "tailColor": "#3c3634",
-                "tailTipColor": "#ea9446",
-                "eyeColorTop": "#5a8f3d",
-                "eyeColorBottom": "#c9e87c",
-                "eyeCatchlight": true,
-                "noseColor": "#ef95a2",
-                "blushColor": "#f498a8",
-                "pawColor": "#fcfaf5",
-                "accentColor": "#ffa6c1",
-                "accentSideColor": "#cc6c8b"
-            }
+            "patch": { "id": "black", "patch": { "eyeColorTop": "#d4f044", "accentColor": "#d2f244" } }
         }
     })
 }
@@ -950,7 +618,8 @@ mod tests {
     #[test]
     fn validates_colors_and_clamps_contour_fields() {
         let mut cat = builtin_cats().remove(0);
-        cat.id = "tibetan-fox".to_string();
+        assert_eq!(supported_cat_id("ragdoll"), None);
+        assert_eq!(supported_cat_id(" DaFeiYu "), Some("dafeiyu"));
         cat.face_shape = Some("SQUARE".to_string());
         cat.ear_shape = Some("Small".to_string());
         cat.head_width = Some(2.5);

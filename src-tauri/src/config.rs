@@ -19,18 +19,6 @@ fn default_mcp_port() -> u16 {
     27420
 }
 
-fn default_obs_enabled() -> bool {
-    false
-}
-
-fn default_obs_port() -> u16 {
-    27421
-}
-
-fn default_obs_hide_pet() -> bool {
-    false
-}
-
 pub fn default_render_mode() -> String {
     "3d".to_string()
 }
@@ -81,7 +69,7 @@ pub fn normalize_fps_cap(raw: u16) -> u16 {
 }
 
 pub fn default_language() -> String {
-    "auto".to_string()
+    crate::i18n::detect_system_locale().to_string()
 }
 
 pub fn normalize_language(raw: &str) -> String {
@@ -191,12 +179,6 @@ pub struct AppSettings {
     pub tail_key_mode: String,
     #[serde(default = "default_tail_key_ids")]
     pub tail_key_ids: Vec<String>,
-    #[serde(default = "default_obs_enabled")]
-    pub obs_enabled: bool,
-    #[serde(default = "default_obs_port")]
-    pub obs_port: u16,
-    #[serde(default = "default_obs_hide_pet")]
-    pub obs_hide_pet: bool,
     #[serde(default = "default_render_mode")]
     pub render_mode: String,
     #[serde(default = "default_collar_color")]
@@ -232,9 +214,6 @@ impl Default for AppSettings {
             privacy_password_guard: default_privacy_password_guard(),
             tail_key_mode: default_tail_key_mode(),
             tail_key_ids: default_tail_key_ids(),
-            obs_enabled: default_obs_enabled(),
-            obs_port: default_obs_port(),
-            obs_hide_pet: default_obs_hide_pet(),
             render_mode: default_render_mode(),
             collar_color: default_collar_color(),
             headphone_mode: default_headphone_mode(),
@@ -247,6 +226,15 @@ impl Default for AppSettings {
 pub fn app_data_dir() -> PathBuf {
     #[cfg(windows)]
     {
+        // A portable build shares its profile across desktop, autostart and MCP launches.
+        if let (Some(dir), Ok(exe)) = (
+            option_env!("KUROCAT_PORTABLE_SETTINGS_DIR"),
+            std::env::current_exe(),
+        ) {
+            if let Some(parent) = exe.parent() {
+                return parent.join(dir);
+            }
+        }
         let base = std::env::var("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
@@ -279,6 +267,7 @@ pub fn load_settings() -> AppSettings {
     if let Ok(content) = fs::read_to_string(&path) {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
+            parsed.cat_breed = crate::cats::supported_cat_id(&parsed.cat_breed).unwrap_or("black").to_string();
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);

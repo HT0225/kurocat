@@ -1,6 +1,6 @@
 use crate::cats::{
-    all_cats, cat_exists, cat_schema_guide, cats_path, delete_custom_cat, patch_custom_cat,
-    sanitize_cat_id, upsert_custom_cat, CatSkinConfig,
+    all_cats, cat_schema_guide, cats_path, delete_custom_cat, patch_custom_cat,
+    supported_cat_id, upsert_custom_cat, CatSkinConfig, CAT_IDS,
 };
 use crate::config::{load_settings, save_settings, set_windows_autostart};
 use serde::{Deserialize, Serialize};
@@ -14,8 +14,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const SERVER_NAME: &str = "kurocat";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Real-time AI Coding Companion / pet interaction payload broadcast to both the desktop
-/// pet window (`kuro-agent-event`) and the OBS Browser Source SSE stream (`agentEvent`).
+/// Real-time AI Coding Companion / pet interaction payload broadcast to the desktop
+/// pet window (`kuro-agent-event`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCompanionEvent {
@@ -547,7 +547,7 @@ pub fn run_hook_cli(args: &[String]) {
 
 fn cat_skin_properties_schema() -> Value {
     json!({
-        "id": { "type": "string", "description": "Unique lowercase slug ID, e.g. 'bengal-tiger', 'tibetan-fox', 'my-calico'" },
+        "id": { "type": "string", "enum": CAT_IDS },
         "name": { "type": "string", "description": "Display name shown in menu, e.g. '霸气小老虎', '淡定藏狐'" },
         "emoji": { "type": "string", "description": "Optional emoji badge, e.g. '🐯', '🦊'" },
         "furColor": { "type": "string", "description": "Base coat hex color, e.g. '#f2a452'" },
@@ -619,7 +619,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_cats",
-            "description": "List all available KuroCat desktop pet skins (built-in and custom pets) and show which pet is currently active on screen.",
+            "description": "List the two desktop pets with their current appearance and active selection.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -628,7 +628,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_cat_schema",
-            "description": "Get the full CatSkinConfig JSON schema including faceShape/earShape/eyeSquint contour customization, pattern presets, spot coordinate & pixel units, and Tiger / Tibetan Fox examples.",
+            "description": "Get the full CatSkinConfig JSON schema including faceShape/earShape/eyeSquint contour customization, pattern presets, spot coordinate & pixel units, and an example skin override.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -637,7 +637,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "upsert_cat",
-            "description": "Create a new custom cat/animal or update an existing one (coat colors, pattern, faceShape, jawSquareness, earShape, eyeSquint, tail, eyes, whiskers, accent color, spots[]). Hot-reloads live in both 2D & 3D! Set merge: true to patch only supplied fields on an existing cat.",
+            "description": "Customize the appearance of an existing role (coat colors, pattern, faceShape, jawSquareness, earShape, eyeSquint, tail, eyes, whiskers, accent color, spots[]). Hot-reloads live in both 2D & 3D! Set merge: true to patch only supplied fields on an existing cat.",
             "inputSchema": {
                 "type": "object",
                 "required": ["cat"],
@@ -667,7 +667,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "required": ["id", "patch"],
                 "properties": {
-                    "id": { "type": "string", "description": "Existing cat ID to modify" },
+                    "id": { "type": "string", "enum": CAT_IDS },
                     "patch": {
                         "type": "object",
                         "description": "Subset of CatSkinConfig fields to update",
@@ -683,29 +683,29 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "switch_cat",
-            "description": "Switch the active pet displayed on the user's desktop by ID (e.g. 'black', 'ragdoll', 'dafeiyu', or any custom ID).",
+            "description": "Switch the active desktop pet to the classic black cat or one of the BigFish and White Dragon Girl styles.",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
                 "properties": {
-                    "id": { "type": "string", "description": "Cat ID to activate" }
+                    "id": { "type": "string", "enum": CAT_IDS }
                 }
             }
         },
         {
             "name": "delete_cat",
-            "description": "Delete a custom cat skin (or reset a customized built-in cat back to default).",
+            "description": "Restore the original appearance of a customized role.",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
                 "properties": {
-                    "id": { "type": "string", "description": "Custom cat ID to delete" }
+                    "id": { "type": "string", "enum": CAT_IDS }
                 }
             }
         },
         {
             "name": "get_settings",
-            "description": "Read current KuroCat desktop pet settings (active pet, 3D/2D mode, scale, bubbles, purr sound, always-on-top, click-through lock, fpsCap, language, privacy guard, OBS, MCP).",
+            "description": "Read current KuroCat desktop pet settings (active pet, 3D/2D mode, scale, bubbles, purr sound, always-on-top, click-through lock, fpsCap, language, privacy guard, MCP).",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -718,7 +718,7 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "catBreed": { "type": "string" },
+                    "catBreed": { "type": "string", "enum": CAT_IDS },
                     "renderMode": { "type": "string", "enum": ["2d", "3d"], "description": "Visual engine mode: '2d' or '3d'." },
                     "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional 3D collar & gold bell color." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode." },
@@ -736,10 +736,7 @@ fn tool_definitions() -> Value {
                     "clickThroughLocked": { "type": "boolean" },
                     "privacyPasswordGuard": { "type": "boolean" },
                     "fpsCap": { "type": "integer", "enum": [0, 30, 60], "description": "Frame rate cap: 0 (auto 60), 30 (eco), or 60." },
-                    "language": { "type": "string", "enum": ["auto", "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR"] },
-                    "obsEnabled": { "type": "boolean" },
-                    "obsPort": { "type": "integer", "minimum": 1024, "maximum": 65535 },
-                    "obsHidePet": { "type": "boolean" },
+                    "language": { "type": "string", "enum": crate::i18n::SHIPPED_LOCALES },
                     "autostart": { "type": "boolean" }
                 }
             }
@@ -766,7 +763,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "trigger_action",
-            "description": "Trigger a live pet expression/animation and optional speech bubble on the running desktop cat (and OBS stream).",
+            "description": "Trigger a live pet expression/animation and optional speech bubble on the running desktop cat.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
@@ -831,14 +828,7 @@ fn execute_tool(
                 let Some(id_raw) = obj.get("id").and_then(|v| v.as_str()) else {
                     return err_text("Missing required 'cat.id' string.");
                 };
-                if cat_exists(id_raw) {
-                    patch_custom_cat(id_raw, obj)
-                } else {
-                    match serde_json::from_value::<CatSkinConfig>(cat_val.clone()) {
-                        Ok(c) => upsert_custom_cat(c),
-                        Err(e) => Err(format!("Invalid cat skin JSON: {}", e)),
-                    }
-                }
+                patch_custom_cat(id_raw, obj)
             } else {
                 match serde_json::from_value::<CatSkinConfig>(cat_val.clone()) {
                     Ok(c) => upsert_custom_cat(c),
@@ -899,16 +889,11 @@ fn execute_tool(
             let Some(id_raw) = args.get("id").and_then(|v| v.as_str()) else {
                 return err_text("Missing required 'id' string argument.");
             };
-            let id = sanitize_cat_id(id_raw);
-            if !cat_exists(&id) {
-                let ids: Vec<String> = all_cats().into_iter().map(|c| c.id).collect();
-                return err_text(&format!(
-                    "Cat '{}' not found. Available IDs: {:?}",
-                    id, ids
-                ));
-            }
+            let Some(id) = supported_cat_id(id_raw) else {
+                return err_text(&format!("Unknown cat ID '{id_raw}'. Available IDs: {CAT_IDS:?}"));
+            };
             let mut s = load_settings();
-            s.cat_breed = id.clone();
+            s.cat_breed = id.to_string();
             save_settings(&s);
             on_change();
             ok_text(json!({
@@ -920,15 +905,12 @@ fn execute_tool(
             let Some(id_raw) = args.get("id").and_then(|v| v.as_str()) else {
                 return err_text("Missing required 'id' string argument.");
             };
-            let id = sanitize_cat_id(id_raw);
-            match delete_custom_cat(&id) {
+            let Some(id) = supported_cat_id(id_raw) else {
+                return err_text(&format!("Unknown cat ID '{id_raw}'. Available IDs: {CAT_IDS:?}"));
+            };
+            match delete_custom_cat(id) {
                 Ok(removed) => {
                     if removed {
-                        let mut s = load_settings();
-                        if s.cat_breed == id && !cat_exists(&id) {
-                            s.cat_breed = "black".to_string();
-                            save_settings(&s);
-                        }
                         on_change();
                         ok_text(json!({
                             "status": "deleted",
@@ -945,12 +927,10 @@ fn execute_tool(
         "update_settings" => {
             let mut s = load_settings();
             if let Some(breed) = args.get("catBreed").and_then(|v| v.as_str()) {
-                let clean = sanitize_cat_id(breed);
-                if cat_exists(&clean) {
-                    s.cat_breed = clean;
-                } else {
-                    return err_text(&format!("Unknown catBreed '{}'.", clean));
-                }
+                let Some(id) = supported_cat_id(breed) else {
+                    return err_text(&format!("Unknown catBreed '{breed}'."));
+                };
+                s.cat_breed = id.to_string();
             }
             if let Some(scale) = args.get("scale").and_then(|v| v.as_f64()) {
                 s.scale = scale.clamp(0.20, 1.50);
@@ -1000,20 +980,6 @@ fn execute_tool(
             }
             if let Some(lang) = args.get("language").and_then(|v| v.as_str()) {
                 s.language = crate::config::normalize_language(lang);
-            }
-            if let Some(b) = args.get("obsEnabled").and_then(|v| v.as_bool()) {
-                s.obs_enabled = b;
-                if !b {
-                    s.obs_hide_pet = false;
-                }
-            }
-            if let Some(port) = args.get("obsPort").and_then(|v| v.as_u64()) {
-                if (1024..=65535).contains(&port) {
-                    s.obs_port = port as u16;
-                }
-            }
-            if let Some(b) = args.get("obsHidePet").and_then(|v| v.as_bool()) {
-                s.obs_hide_pet = s.obs_enabled && b;
             }
             if let Some(b) = args.get("autostart").and_then(|v| v.as_bool()) {
                 if set_windows_autostart(b).is_ok() {

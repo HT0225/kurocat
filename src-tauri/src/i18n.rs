@@ -6,14 +6,10 @@ use std::sync::OnceLock;
 
 pub const DEFAULT_LOCALE: &str = "en-US";
 
-#[allow(dead_code)]
-pub const SHIPPED_LOCALES: [&str; 5] = ["zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR"];
+pub const SHIPPED_LOCALES: [&str; 2] = ["zh-CN", "en-US"];
 
 const RAW_ZH_CN: &str = include_str!("../../locales/zh-CN.json");
-const RAW_ZH_TW: &str = include_str!("../../locales/zh-TW.json");
 const RAW_EN_US: &str = include_str!("../../locales/en-US.json");
-const RAW_JA_JP: &str = include_str!("../../locales/ja-JP.json");
-const RAW_KO_KR: &str = include_str!("../../locales/ko-KR.json");
 
 struct Catalogs {
     maps: BTreeMap<&'static str, BTreeMap<String, String>>,
@@ -53,21 +49,12 @@ fn catalogs() -> &'static Catalogs {
     INSTANCE.get_or_init(|| {
         let mut maps = BTreeMap::new();
         maps.insert("zh-CN", parse_catalog(RAW_ZH_CN));
-        maps.insert("zh-TW", parse_catalog(RAW_ZH_TW));
         maps.insert("en-US", parse_catalog(RAW_EN_US));
-        maps.insert("ja-JP", parse_catalog(RAW_JA_JP));
-        maps.insert("ko-KR", parse_catalog(RAW_KO_KR));
         Catalogs { maps }
     })
 }
 
-fn is_simplified_chinese(normalized: &str) -> bool {
-    !normalized
-        .split('-')
-        .any(|sub| matches!(sub, "hant" | "tw" | "hk" | "mo"))
-}
-
-/// Resolve any BCP-47 / POSIX locale tag onto one of KuroCat's 5 shipped catalogs.
+/// Resolve a BCP-47 or POSIX language tag to a shipped catalog.
 pub fn resolve_locale_tag(raw: &str) -> &'static str {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -83,19 +70,7 @@ pub fn resolve_locale_tag(raw: &str) -> &'static str {
         .unwrap_or(trimmed);
     let normalized = base.replace('_', "-").to_ascii_lowercase();
     let primary = normalized.split('-').next().unwrap_or("");
-    match primary {
-        "zh" => {
-            if is_simplified_chinese(&normalized) {
-                "zh-CN"
-            } else {
-                "zh-TW"
-            }
-        }
-        "ja" => "ja-JP",
-        "ko" => "ko-KR",
-        "en" => "en-US",
-        _ => DEFAULT_LOCALE,
-    }
+    if primary == "zh" { "zh-CN" } else { DEFAULT_LOCALE }
 }
 
 /// Detect the operating system UI language without adding any external crates.
@@ -140,13 +115,9 @@ pub fn detect_system_locale() -> &'static str {
     DEFAULT_LOCALE
 }
 
-/// Normalize the persisted user language setting (`"auto"` or one of `SHIPPED_LOCALES`).
+/// Migrate older language settings, including "auto", to one of the two choices.
 pub fn normalize_language_setting(raw: &str) -> String {
-    let clean = raw.trim();
-    if clean.is_empty() || clean.eq_ignore_ascii_case("auto") {
-        return "auto".to_string();
-    }
-    resolve_locale_tag(clean).to_string()
+    effective_locale(raw).to_string()
 }
 
 /// Resolve `"auto"` or an explicit setting into an effective shipped locale code.
@@ -177,6 +148,19 @@ pub fn tf(locale: &str, key: &str, vars: &[(&str, String)]) -> String {
         text = text.replace(&format!("{{{name}}}"), value);
     }
     text
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub fn display_menu_item_label(locale: &str, name: &str, primary: bool, number: usize) -> String {
+    let role = if primary {
+        t(locale, "tray.display_primary")
+    } else {
+        tf(locale, "tray.display_number", &[("number", number.to_string())])
+    };
+    if name.is_empty() {
+        return role;
+    }
+    tf(locale, "tray.display_named", &[("role", role), ("name", name.to_owned())])
 }
 
 pub fn platform_click_through_key() -> &'static str {
@@ -216,21 +200,21 @@ mod tests {
     fn resolves_bcp47_and_zh_scripts_accurately() {
         assert_eq!(resolve_locale_tag("zh-CN"), "zh-CN");
         assert_eq!(resolve_locale_tag("zh_Hans_SG.UTF-8"), "zh-CN");
-        assert_eq!(resolve_locale_tag("zh-TW"), "zh-TW");
-        assert_eq!(resolve_locale_tag("zh-HK"), "zh-TW");
-        assert_eq!(resolve_locale_tag("zh-Hant-MO"), "zh-TW");
-        assert_eq!(resolve_locale_tag("ja_JP.UTF-8"), "ja-JP");
-        assert_eq!(resolve_locale_tag("ko"), "ko-KR");
+        assert_eq!(resolve_locale_tag("zh-TW"), "zh-CN");
+        assert_eq!(resolve_locale_tag("zh-HK"), "zh-CN");
+        assert_eq!(resolve_locale_tag("zh-Hant-MO"), "zh-CN");
+        assert_eq!(resolve_locale_tag("ja_JP.UTF-8"), "en-US");
+        assert_eq!(resolve_locale_tag("ko"), "en-US");
         assert_eq!(resolve_locale_tag("en-GB"), "en-US");
         assert_eq!(resolve_locale_tag("de-DE"), "en-US");
     }
 
     #[test]
-    fn all_five_locales_have_exact_key_and_placeholder_parity() {
+    fn shipped_locales_have_exact_key_and_placeholder_parity() {
         let cats = catalogs();
         let base = cats.maps.get("zh-CN").expect("zh-CN catalog missing");
         let base_keys: BTreeSet<&String> = base.keys().collect();
-        assert!(base_keys.len() >= 80, "expected full desktop catalog");
+        assert!(base_keys.contains(&"tray.quit".to_string()));
 
         for loc in SHIPPED_LOCALES {
             let map = cats.maps.get(loc).expect("shipped locale missing");

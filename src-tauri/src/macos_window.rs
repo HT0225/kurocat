@@ -15,6 +15,7 @@ use tauri::menu::{CheckMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use crate::config::save_settings;
+use crate::i18n::{display_menu_item_label, t};
 use crate::AppState;
 
 const DISPLAY_ITEM_PREFIX: &str = "mac_display:";
@@ -173,7 +174,14 @@ pub fn configure_fullscreen(window: &WebviewWindow, always_on_top: bool) {
 }
 
 pub fn create_display_menu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
-    let menu = Submenu::with_id(app, "mac_display_menu", "选择显示器", true)?;
+    let lang = app.state::<AppState>().settings.lock().unwrap().language.clone();
+    let title = t(&lang, "tray.display_menu");
+    if let Some(menu) = app.try_state::<DisplayMenu>() {
+        menu.0.set_text(title)?;
+        refresh_menu(app)?;
+        return Ok(menu.0.clone());
+    }
+    let menu = Submenu::with_id(app, "mac_display_menu", title, true)?;
     app.manage(DisplayMenu(menu.clone()));
     refresh_menu(app)?;
 
@@ -201,13 +209,11 @@ pub fn refresh_menu(app: &AppHandle) -> tauri::Result<()> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Ok(());
     };
-    let preferred = app
-        .state::<AppState>()
-        .settings
-        .lock()
-        .unwrap()
-        .display_id
-        .clone();
+    let state = app.state::<AppState>();
+    let (preferred, lang) = {
+        let settings = state.settings.lock().unwrap();
+        (settings.display_id.clone(), settings.language.clone())
+    };
     let connected = displays(mtm);
     let selected = preferred
         .as_deref()
@@ -217,11 +223,7 @@ pub fn refresh_menu(app: &AppHandle) -> tauri::Result<()> {
         menu.0.remove_at(index)?;
     }
     for (index, display) in connected.iter().enumerate() {
-        let label = if index == 0 {
-            format!("{}（主显示器）", display.name)
-        } else {
-            format!("{}（显示器 {}）", display.name, index + 1)
-        };
+        let label = display_menu_item_label(&lang, &display.name, index == 0, index + 1);
         let item = CheckMenuItem::with_id(
             app,
             format!("{DISPLAY_ITEM_PREFIX}{}", display.id),
@@ -235,7 +237,7 @@ pub fn refresh_menu(app: &AppHandle) -> tauri::Result<()> {
     let free = CheckMenuItem::with_id(
         app,
         FREE_PLACEMENT_ITEM,
-        "自由摆放",
+        t(&lang, "tray.display_free"),
         true,
         preferred.is_none(),
         None::<&str>,

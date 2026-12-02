@@ -4,7 +4,7 @@ use crate::AppState;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_APP, WM_CLOSE,
     WM_DESTROY, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
     WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, MA_ACTIVATE,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 const WM_APP_PRESENT: u32 = WM_APP + 1;
@@ -447,17 +447,7 @@ unsafe extern "system" fn ulw_wnd_proc(
             let _ = DestroyWindow(hwnd);
             0
         }
-        WM_MOUSEACTIVATE => {
-            // Only activate on right-click so opening #context-menu grants clean foreground focus
-            // (allowing Esc and click-outside blur to dismiss the menu reliably on Win7); left-click
-            // dragging never steals focus from editors or games.
-            let mouse_msg = ((lparam >> 16) & 0xffff) as u32;
-            if mouse_msg == WM_RBUTTONDOWN {
-                MA_ACTIVATE as LRESULT
-            } else {
-                MA_NOACTIVATE as LRESULT
-            }
-        }
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
             if (lparam & 0xffff) == HTCLIENT as isize {
                 let want_hand = hub().over_cat.load(Ordering::Relaxed)
@@ -477,7 +467,6 @@ unsafe extern "system" fn ulw_wnd_proc(
             }
             let app_opt = hub().app.lock().unwrap().clone();
             if let Some(ref app) = app_opt {
-                let _ = app.emit("kuro-win7-close-menu", ());
                 app.state::<AppState>()
                     .dragging
                     .store(true, Ordering::Relaxed);
@@ -504,30 +493,7 @@ unsafe extern "system" fn ulw_wnd_proc(
             0
         }
         WM_NCLBUTTONDBLCLK => 0,
-        WM_RBUTTONDOWN => 0,
-        WM_RBUTTONUP => {
-            if !is_interactive_now() {
-                return 0;
-            }
-            let px = (lparam & 0xffff) as i16 as f64;
-            let py = ((lparam >> 16) & 0xffff) as i16 as f64;
-            let app_opt = hub().app.lock().unwrap().clone();
-            if let Some(app) = app_opt {
-                let sf = app
-                    .get_webview_window("main")
-                    .and_then(|w| w.scale_factor().ok())
-                    .unwrap_or(1.0)
-                    .max(0.5);
-                let _ = app.emit(
-                    "kuro-win7-contextmenu",
-                    serde_json::json!({
-                        "x": px / sf,
-                        "y": py / sf,
-                    }),
-                );
-            }
-            0
-        }
+        WM_RBUTTONDOWN | WM_RBUTTONUP => 0,
         WM_CLOSE => {
             let _ = DestroyWindow(hwnd);
             0
